@@ -8,19 +8,23 @@
 
 CrimeCast forecasts next month's burglary risk for each 150 m square, turns it into a patrol plan, then checks what that plan would do to the data it learns from.
 
-> **All results here use a synthetic city**, built to copy known patterns in real crime: lasting hotspots, seasons, slow drift and repeat victimisation. They test the method and say nothing about any real place. `scripts/get_data.sh` runs the same steps on open data from [data.police.uk](https://data.police.uk).
-
-## Results
+## Results on real data
 
 ![Share of burglaries caught in 5% of the map, by method](docs/models.png)
 
-Across 12 monthly forecasts over 7,639 cells, the best model catches **50.1% of burglaries in 5% of the map**. That is 28% more than reusing last month's map, which is the usual shortcut, but only 1% more than a well-built prospective hotspot map. [Full log](results/reproduce_synthetic.txt).
+Tested on **996,287 real incidents** published by West Midlands Police (Birmingham, Coventry and around), November 2023 to October 2026. For each of the last 12 months, the model trained on earlier months only.
+
+- Its chosen 5% of cells held **21.5% of the next month's burglaries**, 4.3 times better than chance.
+- That is **76% more** than reusing last month's map and **37% more** than prospective hotspotting.
+- The closest rival is simple: each cell's long-run average gets 20.1%. The model beat it in 11 of 12 months, by 7% on average.
+
+[Full log](results/west_midlands.txt). The map covers the 16,348 cells with at least three recorded incidents before the test year. Burglaries anywhere else count as misses.
 
 ## The part that matters most
 
-![Recorded crime grows more concentrated while patrols cover less real crime](docs/feedback-loop.png)
+![Recorded crime grows more concentrated while patrols cover less true crime](docs/feedback-loop.png)
 
-Police data records where officers looked as well as where crime happened. Send patrols where the model points and they record more there, so the model points there harder. The audit holds real crime fixed and replays that loop. After six rounds the map looks more certain, while the share of real crime it covers drops from 44% to 37%.
+Police data records where officers looked as well as where crime happened. Send patrols where the model points and they record more there, so the model points there harder. The audit simulates that loop, starting from the real map and holding true crime fixed. After six rounds the map looks more certain, while the share of true crime it covers drops from 25% to 18%.
 
 ## How it works
 
@@ -35,26 +39,30 @@ flowchart LR
   F --> H[Feedback audit]
 ```
 
-- **No peeking.** Every forecast trains only on earlier months, and tests fail if any feature leaks the month being predicted.
+- **No peeking.** Every forecast trains only on earlier months, and even the choice of cells ignores the test year. Tests fail if either leaks.
 - **Real opponents.** Five standard methods are implemented properly, including prospective hotspotting.
-- **Scores that match the decision.** 94% of cell-months have no burglary, so ordinary error rewards predicting nothing. It is scored on crime caught per area covered.
+- **Scores that match the decision.** 93% of cell-months have no burglary, so ordinary error rewards predicting nothing. It is scored on crime caught per area covered.
 
 Design notes are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Run it
 
+On real data: open [data.police.uk/data](https://data.police.uk/data/), pick 36 months and one force, tick "Include crime data" and download the zip. Then:
+
 ```bash
 pip install -r requirements.txt
-make demo                     # data, features, backtest, patrol plan and audit, offline
-make serve                    # map and API on http://127.0.0.1:8001
-make test                     # 28 tests
-PYTHONPATH=. python scripts/figures.py work docs     # redraw the charts above
-scripts/get_data.sh work 2022-01 36 west-midlands    # real police.uk data
+scripts/get_data.sh ~/Downloads/the-file.zip west-midlands
+python -m crimecast --home work serve                  # map and API on http://127.0.0.1:8001
+PYTHONPATH=. python scripts/figures.py work docs "West Midlands, police.uk data"   # these charts
 ```
 
-## What went wrong first
+Without a download, `make demo` runs everything on a generated city, and `make test` runs 34 tests.
 
-The first learned model **lost** to prospective hotspotting. It saw each cell alone, so it could not represent "a lot happened 200 m away last month". Feeding it the hotspot map's own smoothed surface fixed that, and it is now the strongest feature.
+## What real data taught me
+
+I built this on a synthetic city first, where the model caught 47% of burglaries and tied with prospective hotspotting. Real burglary is far less concentrated, so the score fell by more than half. The ranking changed too: hotspotting dropped behind the plain long-run average, because the generator had made repeat burglaries nearby too common. [Made-up data](results/reproduce_synthetic.txt) proves the code runs. It proves nothing about crime.
+
+Real data also exposed two mistakes, now fixed. The downloader assumed each police archive holds one month, when it holds three years. And the map was drawn using cells from the test year, which had flattered the synthetic score by about three points.
 
 ## Limits
 
@@ -62,4 +70,6 @@ The first learned model **lost** to prospective hotspotting. It saw each cell al
 - This is a study, not a tool to deploy. Predictive policing has well-documented harms, and measuring one of them does not make it safe.
 
 ---
+Contains public sector information licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). The incident data itself is not stored here.
+
 Built with AI assistance (Claude). Every number above comes from running the code in this repository.

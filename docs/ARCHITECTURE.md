@@ -37,7 +37,8 @@ south-west corner of the data. Two decisions:
   local projection is a few metres — far below the snapping noise — and it
   avoids a pyproj/GDAL dependency for no measurable gain.
 
-Cells are filtered once, globally, on total incidents over the whole history.
+Cells are chosen once, using only the months before the test window, so future crime
+cannot decide what is on the map. Burglaries outside it are scored as misses.
 Filtering per month would leak the future into the training set.
 
 ## The panel, and why zeros stay
@@ -77,7 +78,8 @@ incumbents get a fair implementation:
 - **KDE** — Gaussian-smoothed recent counts; the classic hotspot map.
 - **Prospective hotspotting (ProMap)** — Bowers/Johnson-style: each recent
   incident raises nearby risk, decaying in space and time. This formalises
-  near-repeat victimisation and is the strongest non-learned method.
+  near-repeat victimisation. It is the strongest standard method on the synthetic
+  city, but on real West Midlands data the long-run average beats it.
 
 ProMap is implemented as one Gaussian blur per month rather than a pairwise
 event-distance loop — identical surface, orders of magnitude faster.
@@ -101,13 +103,13 @@ The first version of the learned models **lost to prospective hotspotting.**
 The reason was visible once the feature importances were printed: the models
 had only per-cell lags, and crime does not respect cell borders — "a lot
 happened 200 m away last month" was simply not representable. The fix was to
-feed the incumbent heuristic's own surface in as a feature. `promap_lag` is now
-by far the highest-gain feature, and the learned model goes from losing to
-winning narrowly.
+feed the incumbent heuristic's own surface in as a feature.
 
-That is the honest shape of the result: **the heuristic is most of the signal,
-and the learned model adds a few points on top of it.** Reporting it the other
-way round would be the easiest lie in this project.
+That lesson came from the synthetic city, where the two still finish almost level.
+Real data told a different story: a cell's long-run burglary rate and its recent
+crime of every kind matter most, and the model beats prospective hotspotting by a
+third. **The synthetic generator had made near-repeat clustering stronger than it
+is in the West Midlands**, which is why results on made-up data are not evidence.
 
 ## Backtest
 

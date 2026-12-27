@@ -30,29 +30,38 @@ def cmd_synth(args) -> int:
     return 0
 
 
+def _save_real(p, zips, forces: str, months=None) -> int:
+    from .ingest import police_uk
+
+    wanted = tuple(f.strip() for f in forces.split(",") if f.strip())
+    df = police_uk.load_zips(zips, wanted, months)
+    df.to_parquet(p.crimes, index=False)
+    print(f"{len(df):,} located incidents, {df.month.min()} to {df.month.max()} -> {p.crimes}")
+    print(df.crime_type.value_counts().to_string())
+    if gaps := police_uk.missing_months(df):
+        print(f"WARNING: no data published for {', '.join(gaps)}")
+    return 0
+
+
+def cmd_load(args) -> int:
+    p = _paths(args)
+    p.ensure()
+    return _save_real(p, [Path(z) for z in args.zips], args.forces)
+
+
 def cmd_fetch(args) -> int:
     from .ingest import police_uk
 
     p = _paths(args)
     p.ensure()
-    months = []
-    y, m = (int(x) for x in args.start.split("-"))
-    for _ in range(args.months):
-        months.append((y, m))
-        m += 1
-        if m == 13:
-            y, m = y + 1, 1
+    months = pd.period_range(args.start, periods=args.months, freq="M").astype(str).tolist()
     try:
-        police_uk.download(p.raw, months)
+        zips = police_uk.download(p.raw, months)
     except police_uk.SourceUnavailable as exc:
         print(f"data.police.uk unreachable: {exc}")
         print("run `python -m crimecast synth` to work offline")
         return 2
-    forces = tuple(f.strip() for f in args.forces.split(",") if f.strip())
-    df = police_uk.load_dir(p.raw, forces=forces)
-    df.to_parquet(p.crimes, index=False)
-    print(f"{len(df):,} incidents -> {p.crimes}")
-    return 0
+    return _save_real(p, zips, args.forces, months)
 
 
 def cmd_prepare(args) -> int:
@@ -61,7 +70,7 @@ def cmd_prepare(args) -> int:
 
     p = _paths(args)
     crimes = pd.read_parquet(p.crimes)
-    feats, spec = prepare(crimes, p, target=args.target)
+    feats, spec = prepare(crimes, p, target=args.target, holdout=args.holdout)
     print(summarise(pd.read_parquet(p.panel), args.target))
     print(f"features -> {p.features}  (grid cell {spec.cell_m:.0f} m)")
     return 0
@@ -142,7 +151,12 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--seed", type=int, default=20261224)
     s.set_defaults(fn=cmd_synth)
 
-    f = sub.add_parser("fetch", help="download monthly archives from data.police.uk")
+    ld = sub.add_parser("load", help="read zips from the data.police.uk custom download page")
+    ld.add_argument("zips", nargs="+")
+    ld.add_argument("--forces", default="", help="comma-separated, e.g. west-midlands")
+    ld.set_defaults(fn=cmd_load)
+
+    f = sub.add_parser("fetch", help="download archives from data.police.uk (over 1 GB each)")
     f.add_argument("--start", default="2023-01", help="YYYY-MM")
     f.add_argument("--months", type=int, default=24)
     f.add_argument("--forces", default="", help="comma-separated, e.g. west-midlands")
@@ -150,6 +164,12 @@ def main(argv: list[str] | None = None) -> int:
 
     pr = sub.add_parser("prepare", help="grid, panel and features")
     pr.add_argument("--target", default=DEFAULT_TARGET, choices=list(CRIME_TYPES))
+    pr.add_argument(
+        "--holdout",
+        type=int,
+        default=BACKTEST.n_test_months,
+        help="final months that may not influence which cells are on the map",
+    )
     pr.set_defaults(fn=cmd_prepare)
 
     b = sub.add_parser("backtest", help="rolling-origin evaluation against every baseline")

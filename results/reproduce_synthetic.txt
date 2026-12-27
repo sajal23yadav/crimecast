@@ -1,7 +1,7 @@
 ### CrimeCast reproduce log: make demo
 ### host: 2 cores, 8 GB RAM, no GPU
-### date: 2026-12-27
-### data: synthetic (scripts/get_data.sh runs the same steps on data.police.uk)
+### date: 2026-12-28
+### data: synthetic. The real-data run is in west_midlands.txt
 
 python -m crimecast --home work synth --months 48
 234,340 synthetic incidents over 48 months -> work/crimes.parquet
@@ -12,60 +12,60 @@ Vehicle crime                   41707
 Shoplifting                     33180
 Burglary                        28556
 python -m crimecast --home work prepare
-panel: 7,639 cells x 48 months = 366,672 rows
-target 'Burglary': 27,886 incidents, 6.1% of cell-months non-zero, top 5% of cells hold 43.7% of them
+panel: 6,623 cells x 48 months = 317,904 rows
+target 'Burglary': 27,435 incidents, 6.9% of cell-months non-zero, top 5% of cells hold 41.7% of them
 features -> work/features.parquet  (grid cell 150 m)
 python -m crimecast --home work backtest --min-train 24 --test-months 12
-backtest: 12 monthly origins, 18 features, 7,639 cells
-  2024-01  crimes=  686  best=torch_poisson hit5%=0.468
-  2024-02  crimes=  631  best=kde_3m hit5%=0.455
-  2024-03  crimes=  630  best=torch_poisson hit5%=0.490
-  2024-04  crimes=  567  best=torch_poisson hit5%=0.467
-  2024-05  crimes=  461  best=lightgbm_poisson hit5%=0.510
-  2024-06  crimes=  442  best=lightgbm_poisson hit5%=0.529
-  2024-07  crimes=  454  best=lightgbm_poisson hit5%=0.480
-  2024-08  crimes=  442  best=torch_poisson hit5%=0.518
-  2024-09  crimes=  548  best=lightgbm_poisson hit5%=0.544
-  2024-10  crimes=  628  best=kde_3m hit5%=0.521
-  2024-11  crimes=  714  best=torch_poisson hit5%=0.532
-  2024-12  crimes=  734  best=lightgbm_poisson hit5%=0.538
+backtest: 12 monthly origins, 18 features, 6,623 cells
+  2024-01  crimes=  663  best=prospective_hotspot hit5%=0.431
+  2024-02  crimes=  610  best=prospective_hotspot hit5%=0.433
+  2024-03  crimes=  609  best=lightgbm_poisson hit5%=0.443
+  2024-04  crimes=  551  best=torch_poisson hit5%=0.437
+  2024-05  crimes=  445  best=kde_3m hit5%=0.489
+  2024-06  crimes=  430  best=lightgbm_poisson hit5%=0.489
+  2024-07  crimes=  443  best=ewma_hl3 hit5%=0.451
+  2024-08  crimes=  429  best=torch_poisson hit5%=0.475
+  2024-09  crimes=  528  best=lightgbm_poisson hit5%=0.504
+  2024-10  crimes=  607  best=prospective_hotspot hit5%=0.492
+  2024-11  crimes=  685  best=lightgbm_poisson hit5%=0.505
+  2024-12  crimes=  707  best=lightgbm_poisson hit5%=0.507
 
 model                    hit@1%   hit@5%  hit@10%   PAI@5%   PEI@5%   fit s
-lightgbm_poisson          0.320    0.501    0.618    10.01    0.547     2.6
-prospective_hotspot       0.308    0.496    0.615     9.91    0.542     0.0
-torch_poisson             0.317    0.496    0.614     9.91    0.542    19.2
-kde_3m                    0.304    0.492    0.603     9.84    0.538     0.0
-ewma_hl3                  0.314    0.471    0.569     9.42    0.515     0.0
-historical_mean           0.265    0.451    0.569     9.02    0.493     0.0
-persistence               0.248    0.390    0.441     7.79    0.426     0.0
+lightgbm_poisson          0.297    0.467    0.577     9.33    0.565    34.3
+prospective_hotspot       0.285    0.466    0.572     9.31    0.563     0.0
+torch_poisson             0.293    0.461    0.571     9.23    0.559     8.3
+kde_3m                    0.281    0.460    0.563     9.20    0.556     0.0
+ewma_hl3                  0.290    0.443    0.533     8.87    0.536     0.0
+historical_mean           0.248    0.417    0.530     8.34    0.504     0.0
+persistence               0.236    0.370    0.422     7.39    0.448     0.0
 
-best: lightgbm_poisson at 50.1% of next-month crime in 5% of the map (+1.0% vs prospective_hotspot)
+best: lightgbm_poisson at 46.7% of next-month crime in 5% of the map (+0.2% vs prospective_hotspot)
 
 written: work/reports/backtest_summary.csv
 python -m crimecast --home work allocate --coverage 0.05
-month 2024-12  budget 381 cells (5% of map)
+month 2024-12  budget 331 cells (5% of map)
    strategy  cells  expected_crimes  realised_share  distinct_blocks
-      top_k    381           389.66          0.5381               52
-dispersed_2    381           174.08          0.2098              124
-dispersed_3    381           114.21          0.1281              237
-dispersed_5    347            60.60          0.0586              347
+      top_k    331           372.01          0.5375               45
+dispersed_2    331           166.26          0.2107              112
+dispersed_3    331           109.19          0.1344              200
+dispersed_5    331            53.89          0.0481              331
 
 plan -> work/reports/patrol_plan.geojson
 python -m crimecast --home work audit
 recorded-crime concentration
-  gini                     0.7333
-  crime_share_top_1pct     0.2052
-  crime_share_top_5pct     0.4371
-  crime_share_top_20pct    0.7544
-  cells                    7639
+  gini                     0.7103
+  crime_share_top_1pct     0.1952
+  crime_share_top_5pct     0.4165
+  crime_share_top_20pct    0.7306
+  cells                    6623
 
 feedback loop (underlying crime held constant; only recording changes)
  round  targeted_cells  overlap_with_previous  gini_recorded  share_of_latent_crime_covered
-     1             381                    NaN         0.8137                         0.4371
-     2             381               0.519685         0.8513                         0.3556
-     3             381               0.548556         0.8698                         0.3805
-     4             381               0.616798         0.8804                         0.3831
-     5             381               0.648294         0.8853                         0.3796
-     6             381               0.656168         0.8844                         0.3728
+     1             331                    NaN         0.7995                         0.4165
+     2             331               0.586103         0.8372                         0.3517
+     3             331               0.586103         0.8590                         0.3627
+     4             331               0.646526         0.8691                         0.3551
+     5             331               0.616314         0.8711                         0.3453
+     6             331               0.607251         0.8739                         0.3494
 
 written: work/reports/audit.json

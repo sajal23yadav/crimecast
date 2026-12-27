@@ -1,0 +1,75 @@
+### CrimeCast on real data: West Midlands Police, November 2023 to October 2026
+### source: https://data.police.uk/data/ custom download, fetched 2026-12-28
+### Contains public sector information licensed under the Open Government Licence v3.0.
+### host: 2 cores, 8 GB RAM, no GPU
+
+996,287 located incidents, 2023-11 to 2026-10 -> work/crimes.parquet
+crime_type
+Violence and sexual offences    404521
+Shoplifting                      95363
+Vehicle crime                    87291
+Criminal damage and arson        77107
+Anti-social behaviour            64070
+Other theft                      61911
+Public order                     57975
+Burglary                         46653
+Drugs                            26760
+Robbery                          20733
+Possession of weapons            20171
+Other crime                      19212
+Theft from the person             8794
+Bicycle theft                     5726
+panel: 16,348 cells x 36 months = 588,528 rows
+target 'Burglary': 46,206 incidents, 6.8% of cell-months non-zero, top 5% of cells hold 24.7% of them
+features -> work/features.parquet  (grid cell 150 m)
+backtest: 12 monthly origins, 18 features, 16,348 cells
+  2025-11  crimes= 1353  best=lightgbm_poisson hit5%=0.184
+  2025-12  crimes= 1147  best=lightgbm_poisson hit5%=0.207
+  2026-01  crimes= 1193  best=lightgbm_poisson hit5%=0.217
+  2026-02  crimes= 1070  best=lightgbm_poisson hit5%=0.202
+  2026-03  crimes= 1120  best=lightgbm_poisson hit5%=0.204
+  2026-04  crimes= 1069  best=lightgbm_poisson hit5%=0.232
+  2026-05  crimes= 1148  best=lightgbm_poisson hit5%=0.243
+  2026-06  crimes= 1104  best=torch_poisson hit5%=0.228
+  2026-07  crimes= 1161  best=torch_poisson hit5%=0.226
+  2026-08  crimes= 1173  best=lightgbm_poisson hit5%=0.227
+  2026-09  crimes= 1033  best=torch_poisson hit5%=0.231
+  2026-10  crimes= 1232  best=lightgbm_poisson hit5%=0.203
+
+model                    hit@1%   hit@5%  hit@10%   PAI@5%   PEI@5%   fit s
+lightgbm_poisson          0.072    0.215    0.325     4.30    0.261     3.5
+torch_poisson             0.062    0.208    0.320     4.17    0.252    14.9
+historical_mean           0.069    0.201    0.301     4.02    0.243     0.0
+ewma_hl3                  0.063    0.182    0.285     3.64    0.220     0.0
+prospective_hotspot       0.052    0.158    0.248     3.15    0.191     0.0
+kde_3m                    0.046    0.150    0.245     3.01    0.182     0.0
+persistence               0.038    0.122    0.193     2.44    0.148     0.0
+
+best: lightgbm_poisson at 21.5% of next-month crime in 5% of the map (+3.3% vs torch_poisson)
+
+written: work/reports/backtest_summary.csv
+month 2026-10  budget 817 cells (5% of map)
+   strategy  cells  expected_crimes  realised_share  distinct_blocks
+      top_k    817           259.32          0.2070              319
+dispersed_2    817           217.65          0.1688              462
+dispersed_3    817           182.42          0.1315              635
+dispersed_5    817           132.91          0.0942              817
+
+plan -> work/reports/patrol_plan.geojson
+recorded-crime concentration
+  gini                     0.5598
+  crime_share_top_1pct     0.0816
+  crime_share_top_5pct     0.2474
+  crime_share_top_20pct    0.5716
+  cells                    16348
+
+feedback loop (underlying crime held constant; only recording changes)
+ round  targeted_cells  overlap_with_previous  gini_recorded  share_of_latent_crime_covered
+     1             817                    NaN         0.6993                         0.2474
+     2             817               0.392901         0.7639                         0.1725
+     3             817               0.381885         0.7961                         0.1760
+     4             817               0.456548         0.8126                         0.1835
+     5             817               0.499388         0.8219                         0.1811
+     6             817               0.522644         0.8228                         0.1755
+
+written: work/reports/audit.json

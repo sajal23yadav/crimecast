@@ -65,6 +65,7 @@ def run(
         y = test["y"].to_numpy(dtype=float)
         if y.sum() == 0:
             continue
+        missed = float(test["unmapped"].iloc[0]) if "unmapped" in test else 0.0
 
         for b in BASELINES:
             scores = b.predict(train, test)
@@ -74,7 +75,7 @@ def run(
                     "t": t0,
                     "model": b.name,
                     "fit_s": 0.0,
-                    **evaluate(y, scores, cfg.coverage_levels),
+                    **evaluate(y, scores, cfg.coverage_levels, missed),
                 }
             )
 
@@ -87,7 +88,7 @@ def run(
                     "t": t0,
                     "model": gbm.name,
                     "fit_s": time.perf_counter() - t1,
-                    **evaluate(y, gbm.predict(test), cfg.coverage_levels),
+                    **evaluate(y, gbm.predict(test), cfg.coverage_levels, missed),
                 }
             )
             importances = gbm.importances()
@@ -101,7 +102,7 @@ def run(
                     "t": t0,
                     "model": net.name,
                     "fit_s": time.perf_counter() - t1,
-                    **evaluate(y, net.predict(test), cfg.coverage_levels),
+                    **evaluate(y, net.predict(test), cfg.coverage_levels, missed),
                 }
             )
 

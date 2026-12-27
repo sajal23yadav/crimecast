@@ -27,15 +27,16 @@ def _top_k_mask(scores: np.ndarray, coverage: float) -> np.ndarray:
     return mask
 
 
-def hit_rate(y_true: np.ndarray, scores: np.ndarray, coverage: float) -> float:
-    total = float(y_true.sum())
+def hit_rate(y_true: np.ndarray, scores: np.ndarray, coverage: float, missed: float = 0.0) -> float:
+    """``missed`` counts incidents in places the map does not cover at all."""
+    total = float(y_true.sum()) + missed
     if total <= 0:
         return float("nan")
     return float(y_true[_top_k_mask(scores, coverage)].sum() / total)
 
 
-def pai(y_true: np.ndarray, scores: np.ndarray, coverage: float) -> float:
-    hr = hit_rate(y_true, scores, coverage)
+def pai(y_true: np.ndarray, scores: np.ndarray, coverage: float, missed: float = 0.0) -> float:
+    hr = hit_rate(y_true, scores, coverage, missed)
     return float("nan") if np.isnan(hr) else hr / coverage
 
 
@@ -49,18 +50,22 @@ def pei(y_true: np.ndarray, scores: np.ndarray, coverage: float) -> float:
 
 
 def evaluate(
-    y_true: np.ndarray, scores: np.ndarray, coverages: tuple[float, ...] = (0.01, 0.05, 0.10, 0.20)
+    y_true: np.ndarray,
+    scores: np.ndarray,
+    coverages: tuple[float, ...] = (0.01, 0.05, 0.10, 0.20),
+    missed: float = 0.0,
 ) -> dict:
     y_true = np.asarray(y_true, dtype=float)
     scores = np.asarray(scores, dtype=float)
     out: dict[str, float] = {}
     for c in coverages:
         tag = f"{c:.0%}".replace("%", "pct")
-        out[f"hit_rate_{tag}"] = hit_rate(y_true, scores, c)
-        out[f"pai_{tag}"] = pai(y_true, scores, c)
+        out[f"hit_rate_{tag}"] = hit_rate(y_true, scores, c, missed)
+        out[f"pai_{tag}"] = pai(y_true, scores, c, missed)
         out[f"pei_{tag}"] = pei(y_true, scores, c)
     out["spearman"] = _spearman(y_true, scores)
-    out["total_crimes"] = float(y_true.sum())
+    out["total_crimes"] = float(y_true.sum()) + missed
+    out["unmapped_crimes"] = float(missed)
     out["n_cells"] = float(len(y_true))
     return out
 

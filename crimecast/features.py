@@ -148,5 +148,5 @@ def build(panel: pd.DataFrame, cfg: FeatureConfig = FEATURES) -> pd.DataFrame:
 
 
 def feature_columns(df: pd.DataFrame) -> list[str]:
-    drop = {"cell_id", "month", "y", "y_all", "t", "cx", "cy", "lon", "lat"}
+    drop = {"cell_id", "month", "y", "y_all", "unmapped", "t", "cx", "cy", "lon", "lat"}
     return [c for c in df.columns if c not in drop]

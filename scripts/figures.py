@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Redraw the README figures from a finished run: python scripts/figures.py work docs"""
+"""Redraw the README figures from a finished run.
+
+python scripts/figures.py work docs "West Midlands, police.uk data"
+"""
 
 import json
 import sys
@@ -49,12 +52,15 @@ def title(fig, head: str, sub: str) -> None:
     fig.text(0.02, 0.965 - 0.36 / fig.get_figheight(), sub, fontsize=10.5, va="top", color=MUTED)
 
 
-def risk_map(work: Path, out: Path) -> None:
+def risk_map(work: Path, out: Path, source: str) -> None:
     rm = RiskMap(Paths(root=work))
     d = rm.score_latest()  # fitted on earlier months only
     top = d.nlargest(int(0.05 * len(d)), "score")
-    hit = top.y.sum() / d.y.sum()
-    fig, axes = plt.subplots(1, 2, figsize=(11, 6.1))
+    panel = pd.read_parquet(work / "panel.parquet", columns=["month", "unmapped"])
+    outside = panel[panel.month == d.month.iloc[0]].unmapped.iloc[0]
+    hit = top.y.sum() / (d.y.sum() + outside)
+    month = pd.Period(d.month.iloc[0]).strftime("%B %Y")
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.7))
     shape = (d.cy.max() - d.cy.min() + 1, d.cx.max() - d.cx.min() + 1)
     row, col = d.cy - d.cy.min(), d.cx - d.cx.min()
 
@@ -65,11 +71,11 @@ def risk_map(work: Path, out: Path) -> None:
 
     chosen = np.full(shape, np.nan)
     chosen[row, col] = 0.0
-    chosen[top.cy - d.cy.min(), top.cx - d.cx.min()] = 0.55
+    chosen[top.cy - d.cy.min(), top.cx - d.cx.min()] = 0.8
     axes[1].imshow(chosen, origin="lower", cmap=RISK, interpolation="nearest", vmin=0, vmax=1)
     happened = d[d.y > 0]
     axes[1].scatter(
-        happened.cx - d.cx.min(), happened.cy - d.cy.min(), s=5 * happened.y, color=ORANGE, lw=0
+        happened.cx - d.cx.min(), happened.cy - d.cy.min(), s=1.6 * happened.y, color=ORANGE, lw=0
     )
     axes[1].set_title(
         "The 5% of cells to patrol, and the burglaries that followed",
@@ -79,43 +85,43 @@ def risk_map(work: Path, out: Path) -> None:
         ax.set_xticks([]), ax.set_yticks([])
         for s in ax.spines.values():
             s.set_visible(False)
-    fig.subplots_adjust(left=0.02, right=0.98, top=0.82, bottom=0.02, wspace=0.05)
+    fig.subplots_adjust(left=0.02, right=0.98, top=0.8, bottom=0.0, wspace=0.05)
     title(
         fig,
-        f"{hit:.0%} of the month's burglaries fell inside the chosen 5%",
-        f"Synthetic city, {d.month.iloc[0]}, 150 m cells. The model saw earlier months only.",
+        f"The chosen 5% of cells held {hit:.0%} of the next month's burglaries",
+        f"{source}, {month}, 150 m cells. The model saw earlier months only.",
     )
     fig.savefig(out / "risk-map.png")
 
 
-def models(work: Path, out: Path) -> None:
+def models(work: Path, out: Path, source: str) -> None:
     d = pd.read_csv(work / "reports" / "backtest_summary.csv").sort_values("hit_rate_5pct")
     fig, ax = plt.subplots(figsize=(10, 4.4))
     learned = d.model.isin(["lightgbm_poisson", "torch_poisson"])
     ax.barh([NAMES[m] for m in d.model], 100 * d.hit_rate_5pct, height=0.6,
             color=np.where(learned, BLUE, GREY))  # fmt: skip
     for i, v in enumerate(d.hit_rate_5pct):
-        ax.text(100 * v + 0.6, i, f"{100 * v:.1f}%", va="center", color=INK)
+        ax.text(101 * v, i, f"{100 * v:.1f}%", va="center", color=INK)
     ax.tick_params(axis="y", length=0, labelcolor=INK)
     ax.spines["left"].set_visible(False)
-    ax.set_xlim(0, 56)
+    ax.set_xlim(0, 112 * d.hit_rate_5pct.max())
     ax.grid(axis="x", color=GRID, lw=0.8)
     ax.set_xlabel("Share of next month's burglaries caught in 5% of the map")
     fig.subplots_adjust(left=0.24, right=0.97, top=0.8, bottom=0.14)
     title(
         fig,
-        "LightGBM wins, but only just",
-        "Mean of 12 monthly forecasts on synthetic data. Blue is learned, grey is a standard method.",
+        "The learned models beat every standard method",
+        f"{source}, mean of 12 monthly forecasts. Blue is learned, grey is a standard method.",
     )
     fig.savefig(out / "models.png")
 
 
-def feedback(work: Path, out: Path) -> None:
+def feedback(work: Path, out: Path, source: str) -> None:
     d = pd.DataFrame(json.loads((work / "reports" / "audit.json").read_text())["feedback"])
     fig, axes = plt.subplots(1, 2, figsize=(10, 4.1))
     for ax, col, head, colour in (
         (axes[0], "gini_recorded", "Recorded crime looks more concentrated (Gini)", BLUE),
-        (axes[1], "share_of_latent_crime_covered", "Patrols cover less of the real crime", ORANGE),
+        (axes[1], "share_of_latent_crime_covered", "Patrols cover less of the true crime", ORANGE),
     ):
         ax.plot(d["round"], d[col], "-o", color=colour, lw=2, ms=7, mec="white", mew=1.5)
         for i in (0, len(d) - 1):
@@ -129,13 +135,13 @@ def feedback(work: Path, out: Path) -> None:
     title(
         fig,
         "Left alone, the system grows surer and less useful",
-        "Real crime is held fixed. Only the chance of recording it rises where patrols go. Simulated.",
+        f"A simulation started from {source}. True crime is held fixed; only recording rises.",
     )
     fig.savefig(out / "feedback-loop.png")
 
 
 if __name__ == "__main__":
-    work, out = Path(sys.argv[1]), Path(sys.argv[2])
+    work, out, source = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
     out.mkdir(parents=True, exist_ok=True)
     for draw in (risk_map, models, feedback):
-        draw(work, out)
+        draw(work, out, source)

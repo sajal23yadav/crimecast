@@ -5,9 +5,11 @@ Two decisions that matter:
 * **Zeros are kept.** Most cells have no crime in most months. Dropping those
   rows turns "where is risk" into "where was there already crime", which is
   exactly the question a hotspot map already answers badly.
-* **Cells are filtered once, globally**, on total incidents across the whole
-  history, not per month. Filtering per month would leak future information
-  into the training set.
+* **Cells are chosen from the past only.** With ``holdout`` months set aside, a cell
+  is on the map if it had enough incidents *before* them. Choosing cells on the
+  full history would quietly tell the model where future crime will appear.
+  Target incidents outside the map are counted in ``unmapped`` so the backtest can
+  score them as misses instead of forgetting them.
 """
 
 from __future__ import annotations
@@ -31,17 +33,20 @@ def build(
     target: str = DEFAULT_TARGET,
     cfg: GridConfig = GRID,
     spec: GridSpec | None = None,
+    holdout: int = 0,
 ) -> tuple[pd.DataFrame, GridSpec]:
     spec = spec or fit(crimes, cfg)
     df = assign(crimes, spec)
 
-    totals = df.groupby("cell_id").size()
-    keep = set(totals[totals >= cfg.min_crimes_per_cell].index)
-    df = df[df.cell_id.isin(keep)]
+    months = sorted(df.month.unique())
+    known = df[df.month.isin(months[: len(months) - holdout])]
+    totals = known.groupby("cell_id").size()
+    on_map = df.cell_id.isin(set(totals[totals >= cfg.min_crimes_per_cell].index))
+    unmapped = df[~on_map & (df.crime_type == target)].groupby("month").size()
+    df = df[on_map]
     if df.empty:
         raise ValueError("no cells survived the min_crimes_per_cell filter")
 
-    months = sorted(df.month.unique())
     cells = df[["cell_id", "cx", "cy"]].drop_duplicates("cell_id")
 
     tgt = df[df.crime_type == target].groupby(["cell_id", "month"]).size().rename("y").reset_index()
@@ -54,6 +59,7 @@ def build(
         .merge(allc, on=["cell_id", "month"], how="left")
     )
     panel[["y", "y_all"]] = panel[["y", "y_all"]].fillna(0).astype(np.int32)
+    panel["unmapped"] = panel["month"].map(unmapped).fillna(0).astype(np.int32)
     panel["t"] = month_index(panel["month"])
     panel = panel.sort_values(["cell_id", "t"]).reset_index(drop=True)
 

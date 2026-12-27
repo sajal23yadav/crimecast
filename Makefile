@@ -14,7 +14,7 @@ install:  ## install dependencies
 synth:  ## generate the synthetic dataset (no network)
 	python -m crimecast --home $(HOME_DIR) synth --months $(MONTHS)
 
-data:  ## download real monthly archives from data.police.uk
+data:  ## download real data from data.police.uk (archives are over 1 GB each)
 	python -m crimecast --home $(HOME_DIR) fetch --start $(START) --months 24 --forces "$(FORCES)"
 
 prepare:  ## grid, panel and features

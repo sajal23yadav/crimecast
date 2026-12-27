@@ -16,10 +16,10 @@ from .panel import build as build_panel
 
 
 def prepare(
-    crimes: pd.DataFrame, paths: Paths = PATHS, target: str = DEFAULT_TARGET
+    crimes: pd.DataFrame, paths: Paths = PATHS, target: str = DEFAULT_TARGET, holdout: int = 0
 ) -> tuple[pd.DataFrame, GridSpec]:
     paths.ensure()
-    panel, spec = build_panel(crimes, target=target)
+    panel, spec = build_panel(crimes, target=target, holdout=holdout)
     panel.to_parquet(paths.panel, index=False)
     feats = build_features(panel)
     feats.to_parquet(paths.features, index=False)
